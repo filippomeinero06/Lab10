@@ -9,6 +9,8 @@ class Model:
         self._dizionario_nodi = {}
         self.popola_nodes() # Popolo la lista e il dizionario di nodi (filiali)
 
+        self._bonifici_filiale = None
+
         self.G = nx.Graph()
 
 
@@ -26,29 +28,30 @@ class Model:
         Costruisce il grafo (self.G) inserendo tutte le Filiali (i nodi) presenti e filtrando i Collegamenti con
         importo medio per bonifico >= threshold (euro)
         """
+        self.G.clear()  # Svuoto il grafo prima di popolarlo
 
         self.G.add_nodes_from(self._nodes)  # Aggiungo i nodi
 
-        # Mi restituisce una lista di dizionari (dictionary = True):
-        # [{"id_filiale_origine":1, "id_filiale_destinazione": 2, "importo_tot": 300, "num_bonifici": 3}, {...}]
-        bonifici = DAO.get_bonifici()
+        # Mi restituisce una lista di oggetti BonificoFiliale
+        if self._bonifici_filiale is None:
+            self._bonifici_filiale = DAO.get_bonifici()
 
         # Il risultato della query tiene conto dell'ordine (A->B != B->A)
         # quindi devo gestirlo qui
 
         dict_bonifici = {} # Dizionario che ha come chiavi le tuple di coppie di id orgine e destinazione, come valori un lista con 2 elementi: somma degli importi e numero di importi
 
-        for bonifico in bonifici:
-            id_origine = bonifico["id_filiale_origine"]
-            id_destinazione = bonifico["id_filiale_destinazione"]
+        for bonifico in self._bonifici_filiale:
+            id_origine = bonifico.id_filiale_origine
+            id_destinazione = bonifico.id_filiale_destinazione
             if (id_origine, id_destinazione) in dict_bonifici.keys():
-                dict_bonifici[(id_origine, id_destinazione)][0] += bonifico["importo_tot"]
-                dict_bonifici[(id_origine, id_destinazione)][1] += bonifico["num_bonifici"]
+                dict_bonifici[(id_origine, id_destinazione)][0] += bonifico.importo_tot
+                dict_bonifici[(id_origine, id_destinazione)][1] += bonifico.num_bonifici
             elif (id_destinazione, id_origine) in dict_bonifici.keys():
-                dict_bonifici[(id_destinazione, id_origine)][0] += bonifico["importo_tot"]
-                dict_bonifici[(id_destinazione, id_origine)][1] += bonifico["num_bonifici"]
+                dict_bonifici[(id_destinazione, id_origine)][0] += bonifico.importo_tot
+                dict_bonifici[(id_destinazione, id_origine)][1] += bonifico.num_bonifici
             else:
-                dict_bonifici[(id_origine, id_destinazione)] = [bonifico["importo_tot"], bonifico["num_bonifici"]]
+                dict_bonifici[(id_origine, id_destinazione)] = [bonifico.importo_tot, bonifico.num_bonifici]
 
         for tupla_id, lista_valori in dict_bonifici.items():
             u = self._dizionario_nodi[tupla_id[0]]
@@ -85,12 +88,8 @@ class Model:
         Restituisce tutti i Collegamenti (gli edges) con i corrispondenti pesi
         :return: gli edges del grafo con gli attributi (il weight)
         """
-        edges = []
+        lista_edges = []
         # Cicla solo sugli archi che esistono davvero nel grafo
         for u, v, attrs in self.G.edges(data=True):
-            edges.append((u, v, attrs.get('peso')))
-        return edges
-
-
-
-# TODO quando creo una volta il grafo poi si ricrea o no ? controllare
+            lista_edges.append((u, v, attrs.get('peso')))
+        return lista_edges

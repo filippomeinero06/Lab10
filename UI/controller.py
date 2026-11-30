@@ -19,8 +19,8 @@ class Controller:
 
         try:
             minimo_importo = float(self._view.importo_medio_minimo.value)
-            if minimo_importo < 0:
-                self._view.show_alert("L'importo medio minimo deve essere un numero maggiore o uguale a zero!")
+            if minimo_importo <= 0:
+                self._view.show_alert("L'importo medio minimo deve essere un numero maggiore di zero!")
             else:
                 self._model.costruisci_grafo(minimo_importo)
 

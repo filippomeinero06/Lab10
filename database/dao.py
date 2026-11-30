@@ -1,5 +1,6 @@
 from database.DB_connect import DBConnect
 from model.bonifico import Bonifico
+from model.bonifico_filiali import BonificoFiliale
 from model.filiale import Filiale
 
 
@@ -39,7 +40,8 @@ class DAO:
                 cursor.execute(query)
                 result = []
                 for row in cursor:
-                    result.append(row)
+                    bonifico_filiale = BonificoFiliale(row["id_filiale_origine"], row["id_filiale_destinazione"], row["importo_tot"], row["num_bonifici"])
+                    result.append(bonifico_filiale)
                 return result
             finally:
                 cursor.close()
