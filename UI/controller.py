@@ -22,15 +22,25 @@ class Controller:
             if minimo_importo <= 0:
                 self._view.show_alert("L'importo medio minimo deve essere un numero maggiore di zero!")
             else:
-                self._model.costruisci_grafo(minimo_importo)
+                # self._model.costruisci_grafo(minimo_importo)
+                self._model.costruisci_grafo_with_simple_SQL(minimo_importo)
 
                 self._view.lista_visualizzazione.controls.clear()
                 self._view.lista_visualizzazione.controls.append(ft.Text(f"Numero di Filiali: {self._model.get_num_nodes()}"))
                 self._view.lista_visualizzazione.controls.append(ft.Text(f"Numero di Collegamenti: {self._model.get_num_edges()}"))
                 self._view.update()
 
-                for i, arco in enumerate(self._model.get_all_edges()):
-                    self._view.lista_visualizzazione.controls.append(ft.Text(f"{i+1}) [{arco[0]} -> {arco[1]}] -- Importo medio per bonifico: €{arco[2]:.2f}"))
+                all_edges = self._model.get_all_edges()
+                i = 1
+                for (u, v, attr) in all_edges:
+                    weight = attr["weight"] if attr else None
+                    if weight is None:
+                        display_weight = "N/A"
+                    else:
+                        display_weight = f"€ {weight:.2f}"
+
+                    self._view.lista_visualizzazione.controls.append(ft.Text(f"{i}) [{u} -> {v}] -- Importo medio per bonifico: {display_weight}"))
+                    i += 1
 
                 self._view.update()
         except ValueError:

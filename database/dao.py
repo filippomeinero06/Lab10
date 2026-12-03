@@ -33,17 +33,36 @@ class DAO:
         try:
             cursor = conn.cursor(dictionary=True)
             try:
-                query = """SELECT id_filiale_origine, id_filiale_destinazione, SUM(importo) AS importo_tot, COUNT(*) AS num_bonifici
+                query = """SELECT LEAST(id_filiale_origine, id_filiale_destinazione) AS h1, GREATEST(id_filiale_origine, id_filiale_destinazione) AS h2, SUM(importo) AS importo_tot, COUNT(*) AS num_bonifici
                             FROM bonifico 
-                            GROUP BY id_filiale_origine, id_filiale_destinazione 
+                            GROUP BY h1, h2
                             """
                 cursor.execute(query)
                 result = []
                 for row in cursor:
-                    bonifico_filiale = BonificoFiliale(row["id_filiale_origine"], row["id_filiale_destinazione"], row["importo_tot"], row["num_bonifici"])
+                    bonifico_filiale = BonificoFiliale(row["h1"], row["h2"], row["importo_tot"], row["num_bonifici"])
                     result.append(bonifico_filiale)
                 return result
             finally:
                 cursor.close()
         finally:
             conn.close()
+
+
+    # Usiamo una query semplice e spostiamo la complessità nel model
+    @staticmethod
+    def get_bonifici_with_simple_SQL():
+        conn = DBConnect.get_connection()
+        result = []
+        cursor = conn.cursor(dictionary=True)
+
+        query = "SELECT * FROM bonifico"
+        cursor.execute(query)
+
+        for row in cursor:
+            bonifico = Bonifico(**row)
+            result.append(bonifico)
+        cursor.close()
+        conn.close()
+        return result
+

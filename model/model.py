@@ -1,5 +1,10 @@
+from matplotlib.collections import Collection
+
 from database.dao import DAO
 import networkx as nx
+
+from model.bonifico_filiali import BonificoFiliale
+
 
 class Model:
     def __init__(self):
@@ -36,30 +41,32 @@ class Model:
         if self._bonifici_filiale is None:
             self._bonifici_filiale = DAO.get_bonifici()
 
-        # Il risultato della query tiene conto dell'ordine (A->B != B->A)
-        # quindi devo gestirlo qui
+        for edge in self._bonifici_filiale:
+            w = edge.get_valore_medio()
+            h1_object = self._dizionario_nodi[edge.h1]
+            h2_object = self._dizionario_nodi[edge.h2]
+            if w >= threshold:
+                self.G.add_edge(h1_object, h2_object, weight=w)
 
-        dict_bonifici = {} # Dizionario che ha come chiavi le tuple di coppie di id orgine e destinazione, come valori un lista con 2 elementi: somma degli importi e numero di importi
+    def costruisci_grafo_with_simple_SQL(self, threshold):
+        """
+        Costruisce il grafo (self.G) inserendo tutte le Filiali (i nodi) presenti e filtrando i Collegamenti con
+        importo medio per bonifico >= threshold (euro)
+        """
+        self.G.clear()  # Svuoto il grafo prima di popolarlo
 
-        for bonifico in self._bonifici_filiale:
-            id_origine = bonifico.id_filiale_origine
-            id_destinazione = bonifico.id_filiale_destinazione
-            if (id_origine, id_destinazione) in dict_bonifici.keys():
-                dict_bonifici[(id_origine, id_destinazione)][0] += bonifico.importo_tot
-                dict_bonifici[(id_origine, id_destinazione)][1] += bonifico.num_bonifici
-            elif (id_destinazione, id_origine) in dict_bonifici.keys():
-                dict_bonifici[(id_destinazione, id_origine)][0] += bonifico.importo_tot
-                dict_bonifici[(id_destinazione, id_origine)][1] += bonifico.num_bonifici
-            else:
-                dict_bonifici[(id_origine, id_destinazione)] = [bonifico.importo_tot, bonifico.num_bonifici]
+        self.G.add_nodes_from(self._nodes)  # Aggiungo i nodi
 
-        for tupla_id, lista_valori in dict_bonifici.items():
-            u = self._dizionario_nodi[tupla_id[0]]
-            v = self._dizionario_nodi[tupla_id[1]]
-            importo_medio = lista_valori[0] / lista_valori[1]
-            if importo_medio >= threshold:
-                self.G.add_edge(u, v, peso = importo_medio)
+        bonifici = DAO.get_bonifici_with_simple_SQL()
 
+        self._bonifici_filiale = self._crea_collegamenti(bonifici)
+
+        for edge in self._bonifici_filiale:
+            w = edge.get_valore_medio()
+            h1_object = self._dizionario_nodi[edge.h1]
+            h2_object = self._dizionario_nodi[edge.h2]
+            if w >= threshold:
+                self.G.add_edge(h1_object, h2_object, weight=w)
 
 
 
@@ -68,28 +75,40 @@ class Model:
         Restituisce il numero di Collegamenti (edges) del grafo
         :return: numero di edges del grafo
         """
-        num_edges = 0
-        for _ in self.G.edges():
-            num_edges += 1
-        return num_edges
+        return self.G.number_of_edges()
 
     def get_num_nodes(self):
         """
         Restituisce il numero di Filiali (nodi) del grafo
         :return: numero di nodi del grafo
         """
-        num_nodi = 0
-        for _ in self.G.nodes():
-            num_nodi += 1
-        return num_nodi
+        return self.G.number_of_nodes()
 
     def get_all_edges(self):
         """
         Restituisce tutti i Collegamenti (gli edges) con i corrispondenti pesi
         :return: gli edges del grafo con gli attributi (il weight)
         """
-        lista_edges = []
-        # Cicla solo sugli archi che esistono davvero nel grafo
-        for u, v, attrs in self.G.edges(data=True):
-            lista_edges.append((u, v, attrs.get('peso')))
-        return lista_edges
+        return self.G.edges(data=True)  # data=True per avere le componenti separate (le due filiali e il peso)
+
+
+    def _crea_collegamenti(self, bonifici):
+        collegamenti = []
+        for bonifico in bonifici:
+            origine = bonifico.id_filiale_origine
+            destinazione = bonifico.id_filiale_destinazione
+
+            trovato = None
+            for collegamento in collegamenti:
+                stessa_destinazione = collegamento.h1 == origine and collegamento.h2 == destinazione    # Restituisce True o False
+                direzione_opposta = collegamento.h1 == destinazione and collegamento.h2 == origine
+
+                if stessa_destinazione or direzione_opposta:
+                    trovato = collegamento
+
+            if trovato is not None:
+                trovato.importo_tot += bonifico.importo
+                trovato.num_bonifici += 1
+            else:
+                collegamenti.append(BonificoFiliale(origine, destinazione, bonifico.importo, 1))
+        return collegamenti
